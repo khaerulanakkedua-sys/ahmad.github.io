@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tracking Redirect</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+    <div class="bg-white p-8 rounded-lg shadow-lg text-center max-w-md">
+        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+        <h2 class="text-lg font-medium text-gray-900 mb-2">Redirecting...</h2>
+        <p class="text-gray-600">Please wait while we redirect you to your destination.</p>
+        <div id="error-message" class="hidden mt-4 text-red-600">
+            <p>Invalid tracking link.</p>
+        </div>
+    </div>
+
+    <script>
+        // Get URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const shortCode = urlParams.get('code');
+        const destinationUrl = urlParams.get('url');
+        const title = urlParams.get('title');
+
+        // Get visitor information
+        function getVisitorInfo() {
+            return {
+                userAgent: navigator.userAgent,
+                language: navigator.language,
+                platform: navigator.platform,
+                screenResolution: `${screen.width}x${screen.height}`,
+                timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                referrer: document.referrer
+            };
+        }
+
+        // Get location (if permitted)
+        function getLocation() {
+            return new Promise((resolve) => {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                        (position) => {
+                            resolve({
+                                latitude: position.coords.latitude,
+                                longitude: position.coords.longitude,
+                                accuracy: position.coords.accuracy
+                            });
+                        },
+                        () => {
+                            resolve({ latitude: null, longitude: null, accuracy: null });
+                        },
+                        { timeout: 5000, enableHighAccuracy: false }
+                    );
+                } else {
+                    resolve({ latitude: null, longitude: null, accuracy: null });
+                }
+            });
+        }
+
+        // Get battery information
+        function getBatteryInfo() {
+            return new Promise((resolve) => {
+                if ('getBattery' in navigator) {
+                    navigator.getBattery().then(battery => {
+                        resolve({
+                            batteryLevel: Math.round(battery.level * 100),
+                            chargingStatus: battery.charging
+                        });
+                    }).catch(() => {
+                        resolve({ batteryLevel: null, chargingStatus: null });
+                    });
+                } else {
+                    resolve({ batteryLevel: null, chargingStatus: null });
+                }
+            });
+        }
+
+        // Get network information
+        function getNetworkInfo() {
+            const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            if (connection) {
+                return {
+                    networkType: connection.effectiveType || connection.type || 'Unknown',
+                    wifiSignal: connection.downlink ? Math.min(Math.max(connection.downlink * 10, 0), 100) : null
+                };
+            }
+            return { networkType: 'Unknown', wifiSignal: null };
+        }
+
+        // Build tracking URL with device information
+        function buildTrackingUrl(baseUrl, deviceInfo) {
+            const params = new URLSearchParams();
+            
+            // Add device information as query parameters
+            if (deviceInfo.location?.latitude) params.append('latitude', deviceInfo.location.latitude);
+            if (deviceInfo.location?.longitude) params.append('longitude', deviceInfo.location.longitude);
+            if (deviceInfo.location?.accuracy) params.append('accuracy', deviceInfo.location.accuracy);
+            
+            if (deviceInfo.battery?.batteryLevel) params.append('battery', deviceInfo.battery.batteryLevel);
+            if (deviceInfo.battery?.chargingStatus !== null) params.append('charging', deviceInfo.battery.chargingStatus);
+            
+            if (deviceInfo.network?.networkType) params.append('networkType', deviceInfo.network.networkType);
+            if (deviceInfo.network?.wifiSignal) params.append('wifiSignal', deviceInfo.network.wifiSignal);
+            
+            if (deviceInfo.visitor?.screenResolution) params.append('screenRes', deviceInfo.visitor.screenResolution);
+            if (deviceInfo.visitor?.timezone) params.append('timezone', deviceInfo.visitor.timezone);
+            if (deviceInfo.visitor?.language) params.append('language', deviceInfo.visitor.language);
+            
+            return `${baseUrl}?${params.toString()}`;
+        }
+
+        // Redirect with device information
+        async function redirectWithTracking() {
+            try {
+                // Collect all device information
+                const visitorInfo = getVisitorInfo();
+                const [location, battery] = await Promise.all([
+                    getLocation(),
+                    getBatteryInfo()
+                ]);
+                const network = getNetworkInfo();
+
+                const deviceInfo = {
+                    visitor: visitorInfo,
+                    location,
+                    battery,
+                    network
+                };
+
+                // Build the tracking URL with device info
+                const trackingUrl = buildTrackingUrl(`/t/${shortCode}`, deviceInfo);
+                
+                console.log('Redirecting with tracking info:', deviceInfo);
+
+                // Redirect to the backend tracking endpoint
+                setTimeout(() => {
+                    window.location.href = trackingUrl;
+                }, 1500);
+
+            } catch (error) {
+                console.error('Error collecting device info:', error);
+                // Still redirect even if device info collection fails
+                setTimeout(() => {
+                    window.location.href = `/t/${shortCode}`;
+                }, 1500);
+            }
+        }
+
+        // Check if this is a valid tracking link
+        if (!shortCode || !destinationUrl) {
+            document.getElementById('error-message').classList.remove('hidden');
+            setTimeout(() => {
+                window.location.href = 'index.html';
+            }, 3000);
+        } else {
+            // Start the tracking and redirect process
+            redirectWithTracking();
+        }
+
+        // Add visual feedback
+        setTimeout(() => {
+            document.querySelector('.bg-white').style.transform = 'scale(1.05)';
+        }, 500);
+
+        // Show debug information
+        setTimeout(() => {
+            console.log('🔍 Tracking Link Debug Info:');
+            console.log('📱 Short Code:', shortCode);
+            console.log('🌐 Destination URL:', destinationUrl);
+            console.log('📋 Title:', title);
+            console.log('🖥️ Platform:', navigator.platform);
+            console.log('🌍 Timezone:', Intl.DateTimeFormat().resolvedOptions().timeZone);
+        }, 1000);
+    </script>
+</body>
+</html>
